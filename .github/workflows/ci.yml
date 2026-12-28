@@ -8,6 +8,9 @@ on:
 
 env:
   CARGO_TERM_COLOR: always
+  # nix 0.23 does not build on FreeBSD against libc 0.2.176 or later, which
+  # default to the FreeBSD 12 ABI.
+  LIBC_VERSION: 0.2.169
 
 jobs:
   linux:
@@ -17,6 +20,7 @@ jobs:
     - uses: actions/checkout@v4
     - name: "Run check and tests"
       run: |
+        cargo update -p libc --precise "$LIBC_VERSION"
         cargo check
         cargo test
   freedbsd-12:
@@ -28,9 +32,11 @@ jobs:
       uses: vmactions/freebsd-vm@v1
       with:
         release: 13.4
+        envs: "LIBC_VERSION"
         prepare: |
           pkg install -y rust
         run: |
+          cargo update -p libc --precise "$LIBC_VERSION"
           cargo check
           cargo test
   freedbsd-latest:
@@ -41,8 +47,10 @@ jobs:
     - name: "Run check and tests"
       uses: vmactions/freebsd-vm@v1
       with:
+        envs: "LIBC_VERSION"
         prepare: |
           pkg install -y rust
         run: |
+          cargo update -p libc --precise "$LIBC_VERSION"
           cargo check
           cargo test
