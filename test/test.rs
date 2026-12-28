@@ -5,6 +5,7 @@ extern crate bytes;
 extern crate log;
 extern crate env_logger;
 extern crate tempdir;
+extern crate libc;
 
 pub use ports::localhost;
 
@@ -22,6 +23,8 @@ mod test_udp_level;
 mod test_udp_socket;
 
 // ===== Unix only tests =====
+#[cfg(unix)]
+mod test_close_on_exec;
 #[cfg(unix)]
 mod test_unix_echo_server;
 #[cfg(unix)]

@@ -5,8 +5,7 @@ use sys::unix::{nix, Io};
 
 pub fn socket(family: nix::AddressFamily, ty: nix::SockType, nonblock: bool) -> io::Result<RawFd> {
     // Create the socket
-    let sock_fd = nix::socket(family, ty, nix::SockFlag::empty(), None)
-        .map_err(super::from_nix_error)?;
+    let sock_fd = new_socket(family, ty)?;
 
     if nonblock {
         // Set the socket to nonblocking mode using fcntl
@@ -17,6 +16,20 @@ pub fn socket(family: nix::AddressFamily, ty: nix::SockType, nonblock: bool) -> 
             .map_err(super::from_nix_error)?;
     }
 
+    Ok(sock_fd)
+}
+
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+fn new_socket(family: nix::AddressFamily, ty: nix::SockType) -> io::Result<RawFd> {
+    nix::socket(family, ty, nix::SockFlag::SOCK_CLOEXEC, None).map_err(super::from_nix_error)
+}
+
+// Other platforms, such as macOS, have no `SOCK_CLOEXEC`.
+#[cfg(not(any(target_os = "linux", target_os = "freebsd")))]
+fn new_socket(family: nix::AddressFamily, ty: nix::SockType) -> io::Result<RawFd> {
+    let sock_fd = nix::socket(family, ty, nix::SockFlag::empty(), None)
+        .map_err(super::from_nix_error)?;
+    super::set_cloexec(sock_fd)?;
     Ok(sock_fd)
 }
 
@@ -43,7 +56,7 @@ pub fn listen(io: &Io, backlog: usize) -> io::Result<()> {
 }
 
 pub fn accept(io: &Io, nonblock: bool) -> io::Result<RawFd> {
-    let sock_fd = nix::accept(io.as_raw_fd()).map_err(super::from_nix_error)?;
+    let sock_fd = accept_socket(io)?;
 
     if nonblock {
         // Set the socket to nonblocking mode using fcntl
@@ -54,6 +67,19 @@ pub fn accept(io: &Io, nonblock: bool) -> io::Result<RawFd> {
             .map_err(super::from_nix_error)?;
     }
 
+    Ok(sock_fd)
+}
+
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+fn accept_socket(io: &Io) -> io::Result<RawFd> {
+    nix::accept4(io.as_raw_fd(), nix::SockFlag::SOCK_CLOEXEC).map_err(super::from_nix_error)
+}
+
+// Other platforms, such as macOS, have no `accept4`.
+#[cfg(not(any(target_os = "linux", target_os = "freebsd")))]
+fn accept_socket(io: &Io) -> io::Result<RawFd> {
+    let sock_fd = nix::accept(io.as_raw_fd()).map_err(super::from_nix_error)?;
+    super::set_cloexec(sock_fd)?;
     Ok(sock_fd)
 }
 
@@ -78,7 +104,7 @@ pub fn getsockname(io: &Io) -> io::Result<nix::SockAddr> {
 
 #[inline]
 pub fn dup(io: &Io) -> io::Result<Io> {
-    nix::dup(io.as_raw_fd())
+    nix::fcntl(io.as_raw_fd(), nix::FcntlArg::F_DUPFD_CLOEXEC(0))
         .map_err(super::from_nix_error)
         .map(|fd| Io::from_raw_fd(fd))
 }
